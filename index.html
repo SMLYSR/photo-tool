@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>照片加框工具</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/cropperjs/1.5.13/cropper.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js"></script>
+</head>
+
+<body>
+    <div class="app-container">
+        <aside class="sidebar">
+            <div class="logo">
+                <h1>PhotoFrame</h1>
+            </div>
+
+            <div class="controls">
+                <div class="control-group">
+                    <label>上传照片</label>
+                    <div class="upload-btn-wrapper">
+                        <button class="btn btn-primary" id="uploadBtn">选择照片</button>
+                        <input type="file" id="fileInput" multiple accept="image/*">
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label>输出尺寸</label>
+                    <select id="outputSize" class="select-input">
+                        <option value="original">原图分辨率</option>
+                        <option value="3">3寸 (8.9 x 6.0 cm)</option>
+                        <option value="4">4寸 (10.0 x 7.6 cm)</option>
+                        <option value="5">5寸 (12.7 x 8.9 cm)</option>
+                        <option value="6">6寸 (15.2 x 10.2 cm)</option>
+                        <option value="7">7寸 (17.8 x 12.7 cm)</option>
+                        <option value="9">9寸 (22.8 x 15.2 cm)</option>
+                    </select>
+                </div>
+
+                <div class="control-group" id="aspectControl">
+                    <label>长宽比</label>
+                    <div class="radio-group">
+                        <label class="radio-card">
+                            <input type="radio" name="aspect" value="original" checked>
+                            <span>原图比例</span>
+                        </label>
+                        <label class="radio-card">
+                            <input type="radio" name="aspect" value="4:3">
+                            <span>4:3</span>
+                        </label>
+                        <label class="radio-card">
+                            <input type="radio" name="aspect" value="16:9">
+                            <span>16:9</span>
+                        </label>
+                        <label class="radio-card">
+                            <input type="radio" name="aspect" value="1:1">
+                            <span>1:1</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label>边框风格</label>
+                    <div class="radio-group">
+                        <label class="radio-card">
+                            <input type="radio" name="style" value="polaroid" checked>
+                            <span>拍立得</span>
+                        </label>
+                        <label class="radio-card">
+                            <input type="radio" name="style" value="even">
+                            <span>均匀</span>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="control-group">
+                    <label>边框大小 (<span id="borderSizeVal">5</span>%)</label>
+                    <input type="range" id="borderSize" min="1" max="20" value="5">
+                </div>
+
+                <div class="control-group">
+                    <label>背景颜色</label>
+                    <input type="color" id="bgColor" value="#ffffff">
+                </div>
+
+                <div class="actions">
+                    <button class="btn btn-secondary" id="clearAllBtn" style="margin-right: 10px;">清空全部</button>
+                    <button class="btn btn-success" id="downloadAllBtn" disabled>批量下载</button>
+                </div>
+            </div>
+        </aside>
+
+        <main class="preview-area" id="dropZone">
+            <div class="empty-state" id="emptyState">
+                <div class="icon">📷</div>
+                <h2>拖拽照片到这里</h2>
+                <p>或点击“选择照片”开始</p>
+            </div>
+            <div class="gallery" id="gallery">
+                <!-- Preview items will be added here -->
+            </div>
+        </main>
+
+        <!-- Edit Modal -->
+        <div id="editModal" class="modal">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2>编辑照片</h2>
+                    <button class="close-btn" id="closeModal">✕</button>
+                </div>
+                <div class="modal-body">
+                    <div class="modal-preview">
+                        <img id="modalPreviewImg" src="" alt="Preview">
+                    </div>
+                    <div class="modal-controls">
+                        <!-- EXIF Info Section -->
+                        <div class="control-group" id="exifSection" style="display: none;">
+                            <label>拍摄参数</label>
+                            <div class="exif-container">
+                                <div class="exif-row device-row">
+                                    <span class="exif-icon">📷</span>
+                                    <span class="exif-text" id="exifModel">-</span>
+                                </div>
+                                <div class="exif-divider"></div>
+                                <div id="exifParamList" class="exif-param-list">
+                                    <!-- Params will be injected here -->
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label>输出尺寸</label>
+                            <select id="modalOutputSize" class="select-input">
+                                <option value="original">原图分辨率</option>
+                                <option value="3">3寸 (8.9 x 6.0 cm)</option>
+                                <option value="4">4寸 (10.0 x 7.6 cm)</option>
+                                <option value="5">5寸 (12.7 x 8.9 cm)</option>
+                                <option value="6">6寸 (15.2 x 10.2 cm)</option>
+                                <option value="7">7寸 (17.8 x 12.7 cm)</option>
+                                <option value="9">9寸 (22.8 x 15.2 cm)</option>
+                            </select>
+                            <div id="modalCanvasSize"
+                                style="font-size: 12px; color: #94a3b8; margin-top: 8px; text-align: right;"></div>
+                        </div>
+
+                        <div class="control-group" id="modalAspectControl">
+                            <label>长宽比</label>
+                            <div class="radio-group">
+                                <label class="radio-card">
+                                    <input type="radio" name="modalAspect" value="original">
+                                    <span>原图比例</span>
+                                </label>
+                                <label class="radio-card">
+                                    <input type="radio" name="modalAspect" value="4:3">
+                                    <span>4:3</span>
+                                </label>
+                                <label class="radio-card">
+                                    <input type="radio" name="modalAspect" value="16:9">
+                                    <span>16:9</span>
+                                </label>
+                                <label class="radio-card">
+                                    <input type="radio" name="modalAspect" value="1:1">
+                                    <span>1:1</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label>边框风格</label>
+                            <div class="radio-group">
+                                <label class="radio-card">
+                                    <input type="radio" name="modalStyle" value="polaroid">
+                                    <span>拍立得</span>
+                                </label>
+                                <label class="radio-card">
+                                    <input type="radio" name="modalStyle" value="even">
+                                    <span>均匀</span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <div class="control-group">
+                            <label>边框大小 (<span id="modalBorderSizeVal">5</span>%)</label>
+                            <input type="range" id="modalBorderSize" min="1" max="20" value="5">
+                        </div>
+
+                        <div class="control-group">
+                            <label>旋转与裁切</label>
+                            <div class="btn-group">
+                                <button class="btn btn-secondary" id="rotateImgBtn">旋转原图 ↻</button>
+                                <button class="btn btn-secondary" id="rotateCardBtn">旋转卡片 ↻</button>
+                            </div>
+                            <button class="btn btn-secondary" id="startCropBtn"
+                                style="margin-top: 10px; width: 100%;">裁切图片 ✂</button>
+                        </div>
+                    </div>
+
+                    <!-- Crop Controls (Hidden by default) -->
+                    <div class="modal-controls" id="cropControls" style="display: none;">
+                        <h3>调整裁切</h3>
+                        <p style="font-size: 12px; color: #94a3b8; margin-bottom: 20px;">拖拽角标调整可见区域。</p>
+
+                        <div class="control-group">
+                            <label>效果预览</label>
+                            <div
+                                style="width: 100%; aspect-ratio: 1; background: #0f172a; border-radius: 8px; overflow: hidden; display: flex; align-items: center; justify-content: center; border: 1px solid #334155;">
+                                <img id="cropLivePreview" src=""
+                                    style="max-width: 100%; max-height: 100%; display: none;">
+                                <span id="cropLivePreviewPlaceholder"
+                                    style="font-size: 12px; color: #64748b;">调整以查看预览</span>
+                            </div>
+                        </div>
+
+                        <div class="btn-group" style="margin-top: auto;">
+                            <button class="btn btn-secondary" id="cancelCropBtn">取消</button>
+                            <button class="btn btn-primary" id="applyCropBtn">应用裁切</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-primary" id="saveModalBtn">保存修改</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Download Modal -->
+        <div id="downloadModal" class="modal">
+            <div class="modal-content" style="height: auto; max-width: 400px;">
+                <div class="modal-header">
+                    <h2>下载设置</h2>
+                    <button class="close-btn" id="closeDownloadModal">✕</button>
+                </div>
+                <div class="modal-body" style="flex: none; padding: 24px;">
+                    <div class="control-group">
+                        <label>文件名称</label>
+                        <input type="text" id="filenameInput" class="select-input" value="photos" placeholder="请输入文件名">
+                    </div>
+                    <div class="control-group" style="margin-top: 16px;">
+                        <label class="radio-card" style="display: flex; align-items: center; gap: 8px; padding: 8px;">
+                            <input type="checkbox" id="renameFilesCheck" style="position: static; opacity: 1;">
+                            <span style="border: none; background: none; padding: 0;">同时重命名内部图片</span>
+                        </label>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-success" id="confirmDownloadBtn">确认下载</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Progress Modal -->
+        <div id="progressModal" class="modal" style="z-index: 2000;">
+            <div class="modal-content" style="height: auto; max-width: 400px; text-align: center;">
+                <div class="modal-body" style="padding: 40px 24px;">
+                    <h3 style="margin-bottom: 20px;">正在处理...</h3>
+                    <div class="progress-container"
+                        style="background: #e2e8f0; border-radius: 99px; height: 10px; overflow: hidden; width: 100%;">
+                        <div id="progressBar"
+                            style="background: #2563eb; height: 100%; width: 0%; transition: width 0.3s ease;"></div>
+                    </div>
+                    <p id="progressText" style="margin-top: 12px; color: #64748b; font-size: 14px;">0 / 0</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Polaroid Animation Overlay -->
+        <div id="polaroidAnim" class="anim-overlay">
+            <div class="camera-container">
+                <svg viewBox="0 0 200 200" class="camera-svg">
+                    <!-- Camera Body -->
+                    <rect x="20" y="40" width="160" height="120" rx="20" fill="#f1f5f9" />
+                    <rect x="20" y="80" width="160" height="80" rx="20" fill="#e2e8f0" />
+                    <!-- Lens -->
+                    <circle cx="100" cy="100" r="35" fill="#334155" />
+                    <circle cx="100" cy="100" r="25" fill="#1e293b" />
+                    <circle cx="100" cy="100" r="10" fill="#0f172a" />
+                    <!-- Flash -->
+                    <rect x="140" y="50" width="20" height="15" rx="2" fill="#cbd5e1" />
+                    <circle cx="150" cy="57.5" r="5" fill="#fff" opacity="0.5" />
+                    <!-- Output Slot -->
+                    <rect x="40" y="150" width="120" height="10" fill="#334155" />
+                </svg>
+                <!-- Photo being printed -->
+                <div class="printed-photo-container">
+                    <img id="animPrintedPhoto" src="">
+                </div>
+                <!-- Flash Effect -->
+                <div class="flash-overlay"></div>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>
